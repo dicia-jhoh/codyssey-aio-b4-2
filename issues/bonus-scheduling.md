@@ -59,6 +59,8 @@ pid 20633's current scheduling policy: SCHED_OTHER
 pid 20633's current scheduling priority: 0
 ```
 
+스레드별 상태와 문맥 교환(자발/비자발) 횟수:
+
 ```text
 TID 20557 state=S vol=21 nonvol=1
 TID 20632 state=S vol=8  nonvol=0

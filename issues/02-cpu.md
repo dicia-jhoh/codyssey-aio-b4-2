@@ -152,6 +152,8 @@ After 의 앱 로그(출처 [`cpu-after-50.app.log`](../logs/cpu/cpu-after-50.ap
 2026-10-21 22:28:59,135 [INFO] [CpuWorker] Cooldown complete (5.00%). Resuming load increase...
 ```
 
+설정값별 생존 시간을 그래프로 그리면 이렇다.
+
 ```mermaid
 xychart-beta
     title "CPU_MAX_OCCUPY 별 생존 시간(초) — 50·30 은 관측 150초 내내 생존"

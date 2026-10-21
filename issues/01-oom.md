@@ -38,6 +38,8 @@
 [2026-10-21 22:19:45] ERROR: process 'agent-app-leak' is not running
 ```
 
+위 RSS 값을 시간순 그래프로 그리면 이렇다.
+
 ```mermaid
 xychart-beta
     title "oom-before-128-a: RSS(MB) — 3초마다 +25MB, 128MB 한도 넘자 종료"
