@@ -1,30 +1,11 @@
-# 2026-10-21 22:19:20 KST · container=b4-ubuntu (Ubuntu 24.04)
+# 2026-10-21 22:47:52 KST · container=b4-ubuntu (Ubuntu 24.04)
 
 root@b4-lab:~# bash /opt/b4-2/setup/10-leak-app.sh
-==> 저장소 권한 정리: /opt/b4-2 (root 소유, 남은 읽기·실행만)
+==> 저장소 권한 정리: /opt/b4-2 (root 소유, 다른 계정은 읽기·실행만)
 ==> B4-1 agent-app 정리(15034 를 비운다)
 실행 중인 agent-app(-leak) 없음
 ==> agent-app-leak 설치
--rwxr-x--- 1 agent-admin agent-core 7931880 Oct 21 22:19 /home/agent-admin/agent-app/agent-app-leak
+-rwxr-x--- 1 agent-admin agent-core 7931880 Oct 21 22:47 /home/agent-admin/agent-app/agent-app-leak
 ==> 실험 기록 폴더 /var/log/agent-app/b4-2
-drwxrws---+ 1 agent-admin agent-core 0 Oct 21 22:19 /var/log/agent-app/b4-2
-(exit 0)
-
-root@b4-lab:~# ls -l /opt/b4-2 /opt/b4-2/scripts
-/opt/b4-2:
-total 7764
--rw-r--r-- 1 root root     201 Oct 21 21:51 README.md
--rw-r--r-- 1 root root 7931880 Jan 29  2026 agent-app-leak
-drwxr-xr-x 1 root root      44 Oct 21 22:19 logs
--rwxr-xr-x 1 root root   11343 Oct 21 22:05 monitor.sh
-drwxr-xr-x 1 root root      98 Oct 21 22:13 scripts
-drwxr-xr-x 1 root root      28 Oct 21 22:13 setup
-drwxr-xr-x 1 root root      44 Oct 21 22:15 tests
-
-/opt/b4-2/scripts:
-total 20
--rwxr-xr-x 1 root root 2141 Oct 21 22:15 cpu_sampler.sh
--rwxr-xr-x 1 root root 5259 Oct 21 22:14 run_case.sh
--rwxr-xr-x 1 root root 1221 Oct 21 22:06 stop_leak.sh
--rwxr-xr-x 1 root root 1149 Oct 21 22:13 summarize.sh
+drwxrws---+ 1 agent-admin agent-core 4042 Oct 21 22:42 /var/log/agent-app/b4-2
 (exit 0)

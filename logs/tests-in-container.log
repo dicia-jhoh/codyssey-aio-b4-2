@@ -1,0 +1,27 @@
+# 2026-10-21 22:49:52 KST · container=b4-ubuntu (Ubuntu 24.04)
+
+root@b4-lab:~# su agent-dev -s /bin/bash -c 'cd /opt/b4-2 && python3 -m unittest discover -s tests -v 2>&1' | tail -26
+test_sampler_rejects_bad_step (test_b42.TestCpuSampler.test_sampler_rejects_bad_step) ... ok
+test_sampler_sees_busy_and_stops_when_process_ends (test_b42.TestCpuSampler.test_sampler_sees_busy_and_stops_when_process_ends) ... ok
+test_sampler_without_process_fails (test_b42.TestCpuSampler.test_sampler_without_process_fails) ... ok
+test_busy_process_shows_high_p_cpu (test_b42.TestMonitorProcess.test_busy_process_shows_high_p_cpu) ... ok
+test_dead_process_logs_error_and_exits_1 (test_b42.TestMonitorProcess.test_dead_process_logs_error_and_exits_1) ... ok
+test_default_target_is_leak_app (test_b42.TestMonitorProcess.test_default_target_is_leak_app) ... ok
+test_idle_process_shows_low_p_cpu (test_b42.TestMonitorProcess.test_idle_process_shows_low_p_cpu) ... ok
+test_paren_in_process_name_is_parsed (test_b42.TestMonitorProcess.test_paren_in_process_name_is_parsed) ... ok
+test_run_case_rejects_unsafe_name_and_interval (test_b42.TestRunnerGuards.test_run_case_rejects_unsafe_name_and_interval) ... ok
+test_run_case_requires_args (test_b42.TestRunnerGuards.test_run_case_requires_args) ... ok
+test_run_case_requires_root (test_b42.TestRunnerGuards.test_run_case_requires_root) ... ok
+test_stop_without_app_is_noop (test_b42.TestRunnerGuards.test_stop_without_app_is_noop) ... ok
+test_errors (test_b42.TestSummarize.test_errors) ... ok
+test_partial_summary_is_unknown_not_alive (test_b42.TestSummarize.test_partial_summary_is_unknown_not_alive) ... ok
+test_table (test_b42.TestSummarize.test_table) ... ok
+test_bash_syntax (test_b42.TestSyntax.test_bash_syntax) ... ok
+test_observation_scripts_are_bash_only (test_b42.TestSyntax.test_observation_scripts_are_bash_only) ... ok
+test_shellcheck_clean (test_b42.TestSyntax.test_shellcheck_clean) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 34.498s
+
+OK
+(exit 0)
