@@ -1,0 +1,9 @@
+name=deadlock-after-false
+env=MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:39:39
+end=2026-10-21 22:41:39
+result=ALIVE
+wall_seconds=120
+app_log_first=2026-10-21 22:39:39
+app_log_last=2026-10-21 22:41:38
+app_log_span_seconds=119

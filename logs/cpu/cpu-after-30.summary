@@ -1,0 +1,9 @@
+name=cpu-after-30
+env=MEMORY_LIMIT=512 CPU_MAX_OCCUPY=30 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:28:23
+end=2026-10-21 22:30:53
+result=ALIVE
+wall_seconds=150
+app_log_first=2026-10-21 22:28:23
+app_log_last=2026-10-21 22:30:51
+app_log_span_seconds=148

@@ -1,0 +1,9 @@
+name=deadlock-before-true-a
+env=MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=true
+start=2026-10-21 22:31:12
+end=2026-10-21 22:31:39
+result=ALIVE
+wall_seconds=27
+app_log_first=2026-10-21 22:31:12
+app_log_last=2026-10-21 22:31:21
+app_log_span_seconds=9

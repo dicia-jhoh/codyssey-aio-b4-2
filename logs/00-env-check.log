@@ -1,0 +1,38 @@
+# 2026-10-21 22:19:12 KST · container=b4-ubuntu (Ubuntu 24.04)
+
+root@b4-lab:~# grep PRETTY /etc/os-release; uptime -p
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+up 14 hours, 7 minutes
+(exit 0)
+
+root@b4-lab:~# id agent-admin; id agent-dev; id agent-test
+uid=1001(agent-admin) gid=1003(agent-admin) groups=1003(agent-admin),1001(agent-common),1002(agent-core)
+uid=1002(agent-dev) gid=1004(agent-dev) groups=1004(agent-dev),1001(agent-common),1002(agent-core)
+uid=1003(agent-test) gid=1005(agent-test) groups=1005(agent-test),1001(agent-common)
+(exit 0)
+
+root@b4-lab:~# su - agent-admin -c 'env | grep ^AGENT_ | sort'
+AGENT_HOME=/home/agent-admin/agent-app
+AGENT_KEY_PATH=/home/agent-admin/agent-app/api_keys/t_secret.key
+AGENT_LOG_DIR=/var/log/agent-app
+AGENT_PORT=15034
+AGENT_UPLOAD_DIR=/home/agent-admin/agent-app/upload_files
+(exit 0)
+
+root@b4-lab:~# ufw status | head -1
+Status: inactive
+(exit 0)
+
+root@b4-lab:~# pgrep -a -x "sshd|cron|agent-app" || echo "(systemd 가 없어 재기동 후 sshd·cron·앱은 꺼진 상태 — B4-2 에는 필요 없다)"
+(systemd 가 없어 재기동 후 sshd·cron·앱은 꺼진 상태 — B4-2 에는 필요 없다)
+(exit 0)
+
+root@b4-lab:~# ls /opt/b4-2
+README.md
+agent-app-leak
+logs
+monitor.sh
+scripts
+setup
+tests
+(exit 0)

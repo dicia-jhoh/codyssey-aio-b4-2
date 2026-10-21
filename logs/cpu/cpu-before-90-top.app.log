@@ -1,0 +1,47 @@
+Script started on 2026-10-21 22:42:05+09:00 [COMMAND="/home/agent-admin/agent-app/agent-app-leak" <not executed on terminal>]
+>>> Starting Agent Boot Sequence...
+[1/6] Checking User Account               [OK]
+   ... Running as service user 'agent-admin' (uid=1001)
+[2/6] Verifying Environment Variables     [OK]
+   ... All required Envs correct
+[3/6] Checking Required Files             [OK]
+   ... Verified 'secret.key' with correct key string.
+[4/6] Checking Port Availability          [OK]
+   ... Port 15034 is available.
+[5/6] Verifying Log Permission            [OK]
+   ... Log directory is writable: /var/log/agent-app
+[6/6] Verifying Mission Environment       [OK]
+   ... MEMORY_LIMIT=512MB, CPU_MAX_OCCUPY=90%, MULTI_THREAD_ENABLE=False
+------------------------------------------------------------
+All Boot Checks Passed!
+Agent READY
+2026-10-21 22:42:05,200 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-10-21 22:42:05,200 [INFO] Agent listening at port 15034
+
+==================================================
+ [ Agent Initiate ] Resource Check 
+==================================================
+ [ MEMORY ] Limit: 512MB 		[ OK ]
+ [ CPU    ] Limit: 90%  		[ WARNING: Recommend Under 50% ]
+ [ THREAD ] Concurrency: False 		[ OK ]
+--------------------------------------------------
+ >>> SYSTEM STATUS: STABLE. STARTING WORKLOAD MONITORING...
+==================================================
+
+2026-10-21 22:42:07,200 [INFO] [CpuWorker] Started. Maximum CPU Limit: 90%
+2026-10-21 22:42:07,200 [INFO] [CpuWorker] Current Load: 5.00%
+2026-10-21 22:42:10,301 [INFO] [CpuWorker] Current Load: 11.95%
+2026-10-21 22:42:13,401 [INFO] [CpuWorker] Current Load: 18.17%
+2026-10-21 22:42:16,502 [INFO] [CpuWorker] Current Load: 19.49%
+2026-10-21 22:42:19,602 [INFO] [CpuWorker] Current Load: 23.63%
+2026-10-21 22:42:22,702 [INFO] [CpuWorker] Current Load: 31.17%
+2026-10-21 22:42:25,803 [INFO] [CpuWorker] Current Load: 36.67%
+2026-10-21 22:42:28,903 [INFO] [CpuWorker] Current Load: 39.15%
+2026-10-21 22:42:32,004 [INFO] [CpuWorker] Current Load: 48.52%
+2026-10-21 22:42:35,104 [INFO] [CpuWorker] Current Load: 57.20%
+2026-10-21 22:42:35,204 [CRITICAL] [CpuWorker] CPU Threshold Violated! (57.199999999999996%).
+
+>>> [SYSTEM] WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM) <<<
+
+
+Script done on 2026-10-21 22:42:35+09:00 [COMMAND_EXIT_CODE="143"]

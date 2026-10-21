@@ -1,0 +1,9 @@
+name=cpu-before-100-b
+env=MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:24:34
+end=2026-10-21 22:25:13
+result=DIED
+wall_seconds=39
+app_log_first=2026-10-21 22:24:34
+app_log_last=2026-10-21 22:25:10
+app_log_span_seconds=36

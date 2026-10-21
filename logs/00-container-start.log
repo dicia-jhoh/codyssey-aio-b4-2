@@ -1,0 +1,8 @@
+# 2026-10-21 22:19:12 KST · 호스트: B4-1 에서 멈춰 둔(docker stop) 컨테이너를 다시 켠다
+
+$ sudo docker ps -a --filter name=b4-ubuntu
+NAMES       IMAGE          STATUS
+b4-ubuntu   ubuntu:24.04   Exited (143) 12 seconds ago
+
+$ sudo docker start b4-ubuntu
+b4-ubuntu

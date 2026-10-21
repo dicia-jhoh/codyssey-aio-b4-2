@@ -1,0 +1,36 @@
+# 2026-10-21 22:39:54 KST · 정상 모드(MULTI_THREAD_ENABLE=false) 실행 중 스케줄링 정보 — PID=20557
+
+root@b4-lab:~# ps -L -o pid,lwp,cls,rtprio,pri,ni,psr,stat,pcpu,comm -p 20557
+    PID     LWP CLS RTPRIO PRI  NI PSR STAT %CPU COMMAND
+  20557   20557  TS      -   9  10   3 SNl+  0.2 agent-app-leak
+  20557   20632  TS      -   9  10  15 SNl+  0.0 agent-app-leak
+  20557   20633  TS      -   9  10   3 SNl+  0.4 agent-app-leak
+
+root@b4-lab:~# chrt -p 20557
+pid 20557's current scheduling policy: SCHED_OTHER
+pid 20557's current scheduling priority: 0
+
+root@b4-lab:~# for t in /proc/20557/task/*; do chrt -p $(basename $t); done
+pid 20557's current scheduling policy: SCHED_OTHER
+pid 20557's current scheduling priority: 0
+pid 20632's current scheduling policy: SCHED_OTHER
+pid 20632's current scheduling priority: 0
+pid 20633's current scheduling policy: SCHED_OTHER
+pid 20633's current scheduling priority: 0
+
+root@b4-lab:~# grep -E '^(se.nr_switches|nr_voluntary_switches|nr_involuntary_switches|policy|prio)' /proc/20557/sched
+nr_voluntary_switches                        :                   21
+nr_involuntary_switches                      :                    1
+policy                                       :                    0
+prio                                         :                  130
+
+root@b4-lab:~# for t in /proc/20557/task/*; do printf 'TID %s state=%s vol=%s nonvol=%s\n' $(basename $t) $(awk '/^State:/{print $2}' $t/status) $(awk '/^voluntary_ctxt/{print $2}' $t/status) $(awk '/^nonvoluntary_ctxt/{print $2}' $t/status); done
+TID 20557 state=S vol=21 nonvol=1
+TID 20632 state=S vol=8 nonvol=0
+TID 20633 state=S vol=18 nonvol=4
+
+root@b4-lab:~# sleep 10; echo '— 10초 뒤 —'; for t in /proc/20557/task/*; do printf 'TID %s state=%s vol=%s nonvol=%s\n' $(basename $t) $(awk '/^State:/{print $2}' $t/status) $(awk '/^voluntary_ctxt/{print $2}' $t/status) $(awk '/^nonvoluntary_ctxt/{print $2}' $t/status); done
+— 10초 뒤 —
+TID 20557 state=S vol=21 nonvol=1
+TID 20632 state=S vol=11 nonvol=0
+TID 20633 state=S vol=29 nonvol=19

@@ -1,0 +1,9 @@
+name=oom-before-200-c
+env=MEMORY_LIMIT=200 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:20:03
+end=2026-10-21 22:20:27
+result=DIED
+wall_seconds=24
+app_log_first=2026-10-21 22:20:03
+app_log_last=2026-10-21 22:20:26
+app_log_span_seconds=23

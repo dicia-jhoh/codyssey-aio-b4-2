@@ -1,0 +1,15 @@
+# 2026-10-21 22:19:19 KST · container=b4-ubuntu (Ubuntu 24.04)
+
+root@b4-lab:~# grep ^ENABLED /etc/ufw/ufw.conf; ufw status | head -1
+ENABLED=yes
+Status: inactive
+(exit 0)
+
+root@b4-lab:~# ufw --force enable >/dev/null && ufw status | head -6
+Status: active
+
+To                         Action      From
+--                         ------      ----
+20022/tcp                  ALLOW       Anywhere                   # SSH
+15034/tcp                  ALLOW       Anywhere                   # agent-app
+(exit 0)

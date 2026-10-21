@@ -1,0 +1,9 @@
+name=oom-before-128-b
+env=MEMORY_LIMIT=128 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:19:45
+end=2026-10-21 22:20:03
+result=DIED
+wall_seconds=18
+app_log_first=2026-10-21 22:19:45
+app_log_last=2026-10-21 22:20:02
+app_log_span_seconds=17

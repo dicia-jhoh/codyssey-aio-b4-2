@@ -1,0 +1,9 @@
+name=oom-after-256
+env=MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:20:31
+end=2026-10-21 22:21:04
+result=DIED
+wall_seconds=33
+app_log_first=2026-10-21 22:20:31
+app_log_last=2026-10-21 22:21:03
+app_log_span_seconds=32

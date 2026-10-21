@@ -1,0 +1,65 @@
+# 2026-10-21 22:31:39 KST · 데드락 관찰 (deadlock-before-true-a) — 앱 PID=18141 (부모 18136)
+
+root@b4-lab:~# ps -ef | grep '[a]gent-app-leak'
+agent-a+   18134       1  0 22:31 ?        00:00:00 script -qfec /home/agent-admin/agent-app/agent-app-leak /var/log/agent-app/b4-2/deadlock-before-true-a.app.log
+agent-a+   18136   18134  0 22:31 pts/0    00:00:00 /home/agent-admin/agent-app/agent-app-leak
+agent-a+   18141   18136  0 22:31 pts/0    00:00:00 /home/agent-admin/agent-app/agent-app-leak
+
+root@b4-lab:~# pstree -p -a 18136
+agent-app-leak,18136
+  `-agent-app-leak,18141
+      |-{agent-app-leak},18307
+      `-{agent-app-leak},18308
+
+root@b4-lab:~# ps -L -o pid,lwp,stat,pcpu,rss,etime,comm -p 18141
+    PID     LWP STAT %CPU   RSS     ELAPSED COMMAND
+  18141   18141 SNl+  0.1 21604       00:27 agent-app-leak
+  18141   18307 SNl+  0.0 21604       00:20 agent-app-leak
+  18141   18308 SNl+  0.0 21604       00:20 agent-app-leak
+
+root@b4-lab:~# top -H -b -n 2 -d 3 -p 18141 | sed -n '/^top -/,$p' | tail -n 8
+%Cpu(s):  3.1 us,  6.8 sy,  0.0 ni, 89.8 id,  0.1 wa,  0.1 hi,  0.1 si,  0.0 st 
+MiB Mem :  64093.8 total,   2884.4 free,  34281.3 used,  32630.2 buff/cache     
+MiB Swap: 128191.6 total, 128191.6 free,      0.0 used.  29812.5 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+  18141 agent-a+  30  10  174592  21604  12000 S   0.0   0.0   0:00.03 agent-a+
+  18307 agent-a+  30  10  174592  21604  12000 S   0.0   0.0   0:00.00 agent-a+
+  18308 agent-a+  30  10  174592  21604  12000 S   0.0   0.0   0:00.00 agent-a+
+
+root@b4-lab:~# for t in /proc/18141/task/*; do printf 'TID %s  state=%s  voluntary_ctxt_switches=%s\n' "$(basename $t)" "$(awk '/^State:/{print $2}' $t/status)" "$(awk '/^voluntary_ctxt_switches:/{print $2}' $t/status)"; done
+TID 18141  state=S  voluntary_ctxt_switches=10
+TID 18307  state=S  voluntary_ctxt_switches=18
+TID 18308  state=S  voluntary_ctxt_switches=23
+
+root@b4-lab:~# sleep 10; echo '— 10초 뒤 —'; for t in /proc/18141/task/*; do printf 'TID %s  state=%s  voluntary_ctxt_switches=%s\n' "$(basename $t)" "$(awk '/^State:/{print $2}' $t/status)" "$(awk '/^voluntary_ctxt_switches:/{print $2}' $t/status)"; done
+— 10초 뒤 —
+TID 18141  state=S  voluntary_ctxt_switches=10
+TID 18307  state=S  voluntary_ctxt_switches=18
+TID 18308  state=S  voluntary_ctxt_switches=23
+
+root@b4-lab:~# wc -l < /var/log/agent-app/b4-2/deadlock-before-true-a.app.log | sed 's/^/앱 로그 줄 수(지금) = /'; tail -n 1 /var/log/agent-app/b4-2/deadlock-before-true-a.app.log
+앱 로그 줄 수(지금) = 43
+2026-10-21 22:31:21,246 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+
+root@b4-lab:~# sleep 20; wc -l < /var/log/agent-app/b4-2/deadlock-before-true-a.app.log | sed 's/^/앱 로그 줄 수(20초 뒤) = /'; date '+지금 %H:%M:%S'; tail -n 1 /var/log/agent-app/b4-2/deadlock-before-true-a.app.log
+앱 로그 줄 수(20초 뒤) = 43
+지금 22:32:12
+2026-10-21 22:31:21,246 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+
+root@b4-lab:~# su - agent-admin -c "APP_PROC=agent-app-leak MONITOR_LOG=/tmp/dl-probe.log /opt/b4-2/monitor.sh" | sed -n '3,4p;/PROCESS MONITORING/,/THREADS/p'
+[HEALTH CHECK]
+Checking process 'agent-app-leak'... [OK] (PID: 18141)
+[PROCESS MONITORING] agent-app-leak (PID 18141)
+P_CPU     : 0.0%   (코어 1개 = 100%)
+RSS       : 21.1MB (0.03% of RAM)
+THREADS   : 3   STATE: S
+
+root@b4-lab:~# ss -ltnp 2>/dev/null | grep 15034 || ss -ltn | grep 15034
+LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*          
+
+root@b4-lab:~# bash /opt/b4-2/scripts/stop_leak.sh
+[22:32:13] SIGINT → 18136 18141 
+[22:32:18] SIGINT 후에도 살아 있음
+[22:32:18] SIGTERM → 18136 18141 
+[22:32:19] SIGTERM 로 종료됨

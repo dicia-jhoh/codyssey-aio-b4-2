@@ -1,0 +1,9 @@
+name=oom-after-512
+env=MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:21:04
+end=2026-10-21 22:23:35
+result=ALIVE
+wall_seconds=150
+app_log_first=2026-10-21 22:21:04
+app_log_last=2026-10-21 22:23:33
+app_log_span_seconds=149

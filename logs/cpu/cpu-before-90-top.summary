@@ -1,0 +1,9 @@
+name=cpu-before-90-top
+env=MEMORY_LIMIT=512 CPU_MAX_OCCUPY=90 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:42:05
+end=2026-10-21 22:42:35
+result=DIED
+wall_seconds=30
+app_log_first=2026-10-21 22:42:05
+app_log_last=2026-10-21 22:42:35
+app_log_span_seconds=30
