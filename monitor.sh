@@ -68,6 +68,24 @@ port_listening() {
     [ -n "$(ss -ltnH "sport = :$AGENT_PORT" 2>/dev/null)" ]
 }
 
+# 그 포트를 쥔 프로세스 PID 들. 같은 계정(또는 권한 있는 root)일 때만 보이고, 안 보이면 빈 값
+port_owner_pids() {
+    ss -ltnpH "sport = :$AGENT_PORT" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u
+}
+
+# 포트 주인이 보이는데 관제 대상 앱(같은 이름의 프로세스)이 하나도 없으면 → 다른 프로그램이 포트를 쥔 것
+port_owned_by_other() {
+    local owners app o
+    owners=$(port_owner_pids)
+    [ -z "$owners" ] && return 1          # 주인을 볼 수 없으면 LISTEN 만으로 판단
+    app=" $(ps -C "$APP_PROC" -o pid= 2>/dev/null | tr -s ' \n' ' ') "
+    for o in $owners; do
+        [[ "$app" == *" $o "* ]] && return 1
+    done
+    OTHER_OWNERS=$(tr '\n' ' ' <<< "$owners")
+    return 0
+}
+
 # -------------------------------------------------------------- Security Check
 
 # 결과: "active" | "inactive" | "unknown" + 근거(어떻게 알았나)
@@ -82,13 +100,9 @@ firewall_state() {
             esac
             return
         fi
-        # sudo 가 막혀 있으면 지금 켜져 있는지 알 수 없다. ufw.conf 의 ENABLED=yes 는 '부팅 때 켠다'는
-        # 설정일 뿐 지금 상태가 아니므로 active 로 치지 않는다(꺼진 방화벽을 켜졌다고 믿는 쪽이 더 위험).
-        if grep -qs '^ENABLED=yes' "$UFW_CONF"; then
-            echo "unknown ufw.conf"
-        else
-            echo "inactive ufw.conf"
-        fi
+        # sudo 가 막혀 있으면 지금 켜져 있는지 알 수 없다. ufw.conf 의 ENABLED 는 '부팅 때 켤지'일 뿐
+        # 지금 상태가 아니다(실측: 컨테이너 재시작 뒤 ENABLED=yes 인데 inactive). 어느 값이든 unknown.
+        echo "unknown ufw.conf"
         return
     fi
     if command -v firewall-cmd >/dev/null 2>&1; then
@@ -163,7 +177,11 @@ rotate_log() {
     [ -f "$MONITOR_LOG" ] || return 0
     size=$(stat -c %s "$MONITOR_LOG")
     [ "$size" -ge "$MONITOR_MAX_BYTES" ] || return 0
-    if [ "$MONITOR_MAX_FILES" -le 1 ]; then   # 1개만 보관 = 새로 시작
+    if [ "$MONITOR_MAX_FILES" -le 1 ]; then   # 1개만 보관 = 새로 시작(예전 설정이 남긴 .1 .2 … 도 지운다)
+        local old
+        for old in "$MONITOR_LOG".[0-9]*; do
+            [[ "$old" =~ \.[0-9]+$ ]] && rm -f -- "$old"
+        done
         : > "$MONITOR_LOG"
         echo "[INFO] Log truncated: $MONITOR_LOG (size ${size}B >= ${MONITOR_MAX_BYTES}B)"
         return 0
@@ -212,6 +230,11 @@ printf 'Checking port %s... ' "$AGENT_PORT"
 if ! port_listening; then
     echo "[FAIL]"
     fail "port $AGENT_PORT is not in LISTEN state"
+fi
+OTHER_OWNERS=""
+if port_owned_by_other; then
+    echo "[FAIL]"
+    fail "port $AGENT_PORT is held by another process (pid ${OTHER_OWNERS% }), not '$APP_PROC'"
 fi
 echo "[OK]"
 
