@@ -24,7 +24,10 @@ for f in "$@"; do
     awk -F= '
         { k = $1; sub(/^[^=]*=/, ""); v[k] = $0 }
         END {
-            res = (v["result"] == "DIED") ? "💥 DIED(종료)" : "✅ ALIVE(생존)"
+            # 중간에 끊긴 실행은 요약이 반쪽일 수 있다 → DIED/ALIVE 가 아니면 성공으로 치지 않는다
+            if (v["result"] == "DIED") res = "💥 DIED(종료)"
+            else if (v["result"] == "ALIVE") res = "✅ ALIVE(생존)"
+            else res = "❓ UNKNOWN(요약 불완전)"
             printf "| %s | `%s` | %s | %s | %s |\n", v["name"], v["env"], res, v["app_log_span_seconds"], v["wall_seconds"]
         }' "$f"
 done

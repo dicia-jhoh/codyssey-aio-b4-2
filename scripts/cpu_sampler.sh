@@ -15,6 +15,12 @@ STEP="${1:-0.1}"
 NAME="${2:-agent-app-leak}"
 MAX_SEC="${3:-120}"
 HZ=$(getconf CLK_TCK)
+# 0 이나 음수 간격이면 쉬지 않고 돌아 코어 하나를 태운다 → 0.01초 이상만
+if ! [[ "$STEP" =~ ^[0-9]+([.][0-9]+)?$ ]] || ! awk -v s="$STEP" 'BEGIN { exit !(s >= 0.01) }'; then
+    echo "[ERROR] 간격은 0.01 이상의 초: $STEP" >&2
+    exit 2
+fi
+[[ "$MAX_SEC" =~ ^[1-9][0-9]*$ ]] || { echo "[ERROR] 최대 초는 1 이상의 정수: $MAX_SEC" >&2; exit 2; }
 
 # PyInstaller 앱은 부모·자식이 같은 이름 → 부모도 같은 이름인 자식(실제 일하는 쪽). 하나뿐이면 그것.
 pick_pid() {
