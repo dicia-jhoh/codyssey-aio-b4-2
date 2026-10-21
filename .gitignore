@@ -1,0 +1,10 @@
+# 제공 앱 바이너리 — 과제 배포처에서 받는다(저장소에 넣지 않는다)
+agent-app
+agent-app-leak
+*.zip
+# 파이썬 캐시(tests/)
+__pycache__/
+*.pyc
+# 작업 중 임시 파일
+*.tmp
+.work/
