@@ -1,0 +1,209 @@
+"""B4-2 관측 스크립트 시험 (표준 unittest — 외부 라이브러리 없음).
+
+진짜 agent-app-leak 없이, 이름만 바꾼 `yes`(CPU 를 계속 쓰는 프로세스)와 `sleep`(쉬는 프로세스)으로
+monitor.sh 의 프로세스 수치(P_CPU·RSS·THREADS)·cpu_sampler.sh·summarize.sh 를 확인한다.
+
+실행: python3 -m unittest discover -s tests -v      (저장소 루트에서)
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MONITOR = ROOT / "monitor.sh"
+SAMPLER = ROOT / "scripts" / "cpu_sampler.sh"
+SUMMARIZE = ROOT / "scripts" / "summarize.sh"
+RUN_CASE = ROOT / "scripts" / "run_case.sh"
+STOP = ROOT / "scripts" / "stop_leak.sh"
+SCRIPTS = [MONITOR, *sorted((ROOT / "scripts").glob("*.sh")), *sorted((ROOT / "setup").glob("*.sh"))]
+LINE_RE = re.compile(
+    r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] PID:(\d+) CPU:[\d.]+% MEM:[\d.]+% DISK_USED:\d+% "
+    r"PROC:(\S+) P_CPU:([\d.]+)% RSS:([\d.]+)MB P_MEM:[\d.]+% THREADS:(\d+) STATE:(\S)$"
+)
+
+
+def write_exec(path: Path, body: str) -> None:
+    path.write_text(body)
+    path.chmod(0o755)
+
+
+class Base(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="b4-2-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.fakebin = self.tmp / "bin"
+        self.fakebin.mkdir()
+        write_exec(self.fakebin / "sudo", '#!/bin/sh\n[ "$1" = "-n" ] && shift\nexec "$@"\n')
+        write_exec(self.fakebin / "ufw", "#!/bin/sh\necho 'Status: active'\n")
+
+    def spawn(self, name: str, tool: str, *args: str) -> subprocess.Popen:
+        exe = self.tmp / name
+        shutil.copy(shutil.which(tool) or f"/usr/bin/{tool}", exe)
+        proc = subprocess.Popen([str(exe), *args], stdout=subprocess.DEVNULL)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        time.sleep(0.3)
+        return proc
+
+    def open_port(self) -> int:
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(1)
+        self.addCleanup(sock.close)
+        return sock.getsockname()[1]
+
+    def env(self, **extra: str) -> dict[str, str]:
+        env = dict(os.environ)
+        env.update(
+            PATH=f"{self.fakebin}:{env['PATH']}",
+            AGENT_HOME=str(self.tmp),
+            AGENT_LOG_DIR=str(self.tmp / "log"),
+            WARN_CPU="1000",
+            WARN_MEM="1000",
+            WARN_DISK="1000",
+        )
+        env.update(extra)
+        return env
+
+    def run_sh(self, script: Path, *args: str, timeout: int = 60, **env: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["bash", str(script), *args], env=self.env(**env), capture_output=True, text=True, timeout=timeout
+        )
+
+
+class TestSyntax(unittest.TestCase):
+    def test_bash_syntax(self) -> None:
+        for s in SCRIPTS:
+            with self.subTest(script=s.name):
+                r = subprocess.run(["bash", "-n", str(s)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+
+    @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck 없음")
+    def test_shellcheck_clean(self) -> None:
+        r = subprocess.run(["shellcheck", *map(str, SCRIPTS)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_observation_scripts_are_bash_only(self) -> None:
+        # 관찰 도구는 리눅스 표준 명령 + Bash 만(원문 제약) — 디컴파일러·디버거·다른 언어를 부르지 않는다
+        for s in SCRIPTS:
+            with self.subTest(script=s.name):
+                text = s.read_text()
+                self.assertTrue(text.startswith("#!/usr/bin/env bash"))
+                self.assertNotRegex(text, r"\b(python3?|perl|gdb|strace|ltrace|objdump|pyinstxtractor|uncompyle|decompyle)\b")
+
+
+class TestMonitorProcess(Base):
+    def test_busy_process_shows_high_p_cpu(self) -> None:
+        app = self.spawn("agent-busy", "yes")
+        port = str(self.open_port())
+        r = self.run_sh(MONITOR, APP_PROC="agent-busy", AGENT_PORT=port)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"[PROCESS MONITORING] agent-busy (PID {app.pid})", r.stdout)
+        line = (self.tmp / "log" / "monitor.log").read_text().splitlines()[0]
+        m = LINE_RE.match(line)
+        self.assertIsNotNone(m, line)
+        assert m
+        self.assertEqual(int(m.group(1)), app.pid)
+        self.assertEqual(m.group(2), "agent-busy")
+        self.assertGreater(float(m.group(3)), 50.0)  # yes 는 코어 하나를 거의 다 쓴다
+        self.assertGreater(float(m.group(4)), 0.0)
+        self.assertEqual(m.group(5), "1")
+
+    def test_idle_process_shows_low_p_cpu(self) -> None:
+        self.spawn("agent-idle", "sleep", "60")
+        port = str(self.open_port())
+        self.run_sh(MONITOR, APP_PROC="agent-idle", AGENT_PORT=port)
+        m = LINE_RE.match((self.tmp / "log" / "monitor.log").read_text().splitlines()[0])
+        assert m
+        self.assertLess(float(m.group(3)), 5.0)
+        self.assertEqual(m.group(6), "S")
+
+    def test_dead_process_logs_error_and_exits_1(self) -> None:
+        r = self.run_sh(MONITOR, APP_PROC="no-such-app", AGENT_PORT=str(self.open_port()))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("ERROR: process 'no-such-app' is not running", (self.tmp / "log" / "monitor.log").read_text())
+
+    def test_default_target_is_leak_app(self) -> None:
+        self.assertIn('APP_PROC="${APP_PROC:-agent-app-leak}"', MONITOR.read_text())
+
+
+class TestCpuSampler(Base):
+    def test_sampler_sees_busy_and_stops_when_process_ends(self) -> None:
+        app = self.spawn("agent-busy2", "yes")
+        killer = subprocess.Popen(["bash", "-c", f"sleep 1.5; kill {app.pid}"])
+        self.addCleanup(killer.wait)
+        r = self.run_sh(SAMPLER, "0.2", "agent-busy2", "20", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        values = [float(x) for x in re.findall(r"^\d\d:\d\d:\d\d\.\d{3}\s+([\d.]+)%$", r.stdout, re.M)]
+        self.assertGreaterEqual(len(values), 3)
+        self.assertGreater(max(values), 50.0)
+        self.assertIn("# end", r.stdout)
+
+    def test_sampler_without_process_fails(self) -> None:
+        r = self.run_sh(SAMPLER, "0.1", "no-such-app", "1", timeout=30)
+        self.assertEqual(r.returncode, 1)
+
+
+SUMMARY_DIED = """name=oom-128-a
+env=MEMORY_LIMIT=128 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+start=2026-10-21 22:13:48
+end=2026-10-21 22:14:06
+result=DIED
+wall_seconds=18
+app_log_first=2026-10-21 22:13:48
+app_log_last=2026-10-21 22:14:05
+app_log_span_seconds=17
+"""
+SUMMARY_ALIVE = SUMMARY_DIED.replace("oom-128-a", "oom-512").replace("=128", "=512").replace(
+    "result=DIED", "result=ALIVE"
+).replace("wall_seconds=18", "wall_seconds=180").replace("app_log_span_seconds=17", "app_log_span_seconds=179")
+
+
+class TestSummarize(Base):
+    def test_table(self) -> None:
+        a, b = self.tmp / "a.summary", self.tmp / "b.summary"
+        a.write_text(SUMMARY_DIED)
+        b.write_text(SUMMARY_ALIVE)
+        r = self.run_sh(SUMMARIZE, str(a), str(b))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = r.stdout.splitlines()
+        self.assertEqual(rows[0], "| 실행 | 환경 변수 | 결과 | 앱이 일한 시간(초) | 관측 시간(초) |")
+        self.assertEqual(
+            rows[2],
+            "| oom-128-a | `MEMORY_LIMIT=128 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false` | 💥 DIED(종료) | 17 | 18 |",
+        )
+        self.assertIn("| oom-512 |", rows[3])
+        self.assertIn("✅ ALIVE(생존) | 179 | 180 |", rows[3])
+
+    def test_errors(self) -> None:
+        self.assertEqual(self.run_sh(SUMMARIZE).returncode, 2)
+        self.assertEqual(self.run_sh(SUMMARIZE, str(self.tmp / "none")).returncode, 1)
+
+
+class TestRunnerGuards(Base):
+    @unittest.skipIf(os.geteuid() == 0, "root 가 아닐 때의 거부를 본다")
+    def test_run_case_requires_root(self) -> None:
+        r = self.run_sh(RUN_CASE, "x", "10")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("root 로 실행한다", r.stderr)
+
+    def test_run_case_requires_args(self) -> None:
+        self.assertNotEqual(self.run_sh(RUN_CASE).returncode, 0)
+
+    def test_stop_without_app_is_noop(self) -> None:
+        r = self.run_sh(STOP)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("실행 중인 agent-app(-leak) 없음", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
