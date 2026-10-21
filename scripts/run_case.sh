@@ -30,8 +30,15 @@ APP=/home/agent-admin/agent-app/agent-app-leak
 
 # 이름·경로는 파일 이름과 셸 인자로 쓰인다 → 안전한 글자만(따옴표·공백·/·.. 금지)
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "[ERROR] 이름은 영문·숫자·._- 만: $NAME" >&2; exit 2; }
-[[ "$OUT_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$OUT_DIR" != *..* ]] || { echo "[ERROR] OUT_DIR 경로가 안전하지 않다: $OUT_DIR" >&2; exit 2; }
-[[ "$MAX_SEC" =~ ^[0-9]+$ ]] || { echo "[ERROR] 최대 초는 정수: $MAX_SEC" >&2; exit 2; }
+# OUT_DIR 은 root 가 chown·chmod 하므로 /var/log/agent-app/ 아래의 '정규화된' 경로만 받는다
+# (`/.`·`//` 같은 표기는 / 로 풀리고, 링크가 섞이면 엉뚱한 곳을 바꾼다)
+OUT_BASE=/var/log/agent-app/
+if ! [[ "$OUT_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || [ "$(realpath -m -- "$OUT_DIR")" != "$OUT_DIR" ] ||
+    [[ "$OUT_DIR" != "$OUT_BASE"?* ]]; then
+    echo "[ERROR] OUT_DIR 은 ${OUT_BASE} 아래의 정규화된 경로여야 한다: $OUT_DIR" >&2
+    exit 2
+fi
+[[ "$MAX_SEC" =~ ^[1-9][0-9]*$ ]] || { echo "[ERROR] 최대 초는 1 이상의 정수: $MAX_SEC" >&2; exit 2; }
 if ! [[ "$INTERVAL" =~ ^[0-9]+([.][0-9]+)?$ ]] || ! awk -v i="$INTERVAL" 'BEGIN { exit !(i >= 1) }'; then
     echo "[ERROR] INTERVAL 은 1 이상의 수(초): $INTERVAL" >&2
     exit 2
@@ -43,13 +50,15 @@ done
 [ "$(id -u)" -eq 0 ] || { echo "[ERROR] root 로 실행한다(su 로 agent-admin 을 띄우기 때문)" >&2; exit 1; }
 
 # 실험은 한 번에 하나 — 앱·포트가 하나뿐이라 겹치면 서로의 프로세스를 끄고 결과가 섞인다
-exec 8> /run/lock/b4-2-run_case.lock
+# 잠금 파일은 root 만 쓰는 /run 에(누구나 쓰는 /run/lock 에 두면 남이 링크를 미리 깔 수 있다)
+exec 8> /run/b4-2-run_case.lock
 flock -n 8 || { echo "[ERROR] 다른 run_case.sh 가 실행 중이다" >&2; exit 1; }
 
 mkdir -p "$OUT_DIR"
 chown agent-admin:agent-core "$OUT_DIR"
 chmod 2770 "$OUT_DIR"
-for ext in app.log monitor.log monitor.log.lock ps.log summary; do rm -f "$OUT_DIR/$NAME.$ext"; done
+# monitor.log.lock 은 지우지 않는다 — 다른 monitor.sh 가 잡고 있을 수 있는 잠금 파일이다
+for ext in app.log monitor.log ps.log summary; do rm -f "$OUT_DIR/$NAME.$ext"; done
 
 LOG="$OUT_DIR/$NAME.app.log"
 leak_pids() { pgrep -u agent-admin -x agent-app-leak; }
@@ -113,9 +122,12 @@ done
 # 앱 화면 출력의 첫 시각 ~ 마지막 시각 = 앱이 실제로 일한 시간(감시 주기와 무관하게 정확)
 # (가상 터미널 출력은 줄 끝이 CRLF. 파일은 그대로 두고 읽을 때만 \r 을 뗀다 —
 #  KEEP=1 로 앱이 아직 쓰는 중일 수 있어, sed -i 로 바꾸면 앱이 지워진 옛 파일에 계속 쓴다)
-stamps=$(tr -d '\r' < "$LOG" | grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}')
-first=$(head -n 1 <<< "$stamps")
-last=$(tail -n 1 <<< "$stamps")
+# 시각을 전부 변수에 담지 않고 첫·끝만 남기며 흘려 읽는다(긴 실행에서도 메모리 일정)
+IFS=$'\t' read -r first last < <(tr -d '\r' < "$LOG" | awk '
+    match($0, /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]/) {
+        t = substr($0, 1, RLENGTH); if (!seen++) f = t; l = t
+    }
+    END { printf "%s\t%s\n", f, l }')
 app_span=$(( $(date -d "$last" +%s) - $(date -d "$first" +%s) ))
 wall=$(awk -v s="$START_EPOCH" -v n="$(date +%s.%N)" 'BEGIN { printf "%d", n - s }')
 
