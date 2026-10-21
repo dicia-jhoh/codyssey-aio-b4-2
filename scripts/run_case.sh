@@ -28,37 +28,55 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MONITOR="${MONITOR:-$HERE/../monitor.sh}"
 APP=/home/agent-admin/agent-app/agent-app-leak
 
-[ "$(id -u)" -eq 0 ] || { echo "[ERROR] root 로 실행한다(su 로 agent-admin 을 띄우기 때문)" >&2; exit 1; }
+# 이름·경로는 파일 이름과 셸 인자로 쓰인다 → 안전한 글자만(따옴표·공백·/·.. 금지)
+[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "[ERROR] 이름은 영문·숫자·._- 만: $NAME" >&2; exit 2; }
+[[ "$OUT_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$OUT_DIR" != *..* ]] || { echo "[ERROR] OUT_DIR 경로가 안전하지 않다: $OUT_DIR" >&2; exit 2; }
 [[ "$MAX_SEC" =~ ^[0-9]+$ ]] || { echo "[ERROR] 최대 초는 정수: $MAX_SEC" >&2; exit 2; }
+[[ "$INTERVAL" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk -v i="$INTERVAL" 'BEGIN { exit !(i >= 1) }' ||
+    { echo "[ERROR] INTERVAL 은 1 이상의 수(초): $INTERVAL" >&2; exit 2; }
 for kv in "$@"; do
     [[ "$kv" =~ ^[A-Z_]+=[A-Za-z0-9._-]*$ ]] || { echo "[ERROR] 변수=값 형식이 아니다: $kv" >&2; exit 2; }
 done
 
+[ "$(id -u)" -eq 0 ] || { echo "[ERROR] root 로 실행한다(su 로 agent-admin 을 띄우기 때문)" >&2; exit 1; }
+
+# 실험은 한 번에 하나 — 앱·포트가 하나뿐이라 겹치면 서로의 프로세스를 끄고 결과가 섞인다
+exec 8> /run/lock/b4-2-run_case.lock
+flock -n 8 || { echo "[ERROR] 다른 run_case.sh 가 실행 중이다" >&2; exit 1; }
+
 mkdir -p "$OUT_DIR"
 chown agent-admin:agent-core "$OUT_DIR"
 chmod 2770 "$OUT_DIR"
-for ext in app.log monitor.log ps.log summary; do rm -f "$OUT_DIR/$NAME.$ext"; done
+for ext in app.log monitor.log monitor.log.lock ps.log summary; do rm -f "$OUT_DIR/$NAME.$ext"; done
 
+LOG="$OUT_DIR/$NAME.app.log"
 leak_pids() { pgrep -u agent-admin -x agent-app-leak; }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
+# 경로는 셸 문자열에 끼우지 않고 위치 인자($1 $2 …)로 넘긴다 → 따옴표·특수 문자가 명령이 되지 않는다
+run_monitor() {
+    su - agent-admin -c 'APP_PROC=agent-app-leak MONITOR_LOG="$1" AGENT_LOG_DIR="$2" "$3"' \
+        -- run_case "$OUT_DIR/$NAME.monitor.log" "$OUT_DIR" "$MONITOR" > /dev/null 2>&1
+}
 
 # 앞 실험이 남아 있으면 포트(15034)가 겹친다 → 먼저 끈다
 "$HERE/stop_leak.sh" >/dev/null 2>&1
 
 # script(가상 터미널): 출력이 파일이면 파이썬 print 가 버퍼에 갇혀, 강제 종료 직전 문구가 사라진다(실측)
 # set -m: 백그라운드여도 SIGINT 를 무시하도록 물려받지 않게
-su - agent-admin -c "set -m; export AGENT_KEY_PATH=\$AGENT_HOME/api_keys $*; \
-    script -qfec '$APP' '$OUT_DIR/$NAME.app.log' > /dev/null 2>&1 &"
+# 변수=값 목록은 위에서 [A-Z_]+=[A-Za-z0-9._-]* 만 통과시켰다
+su - agent-admin -c "set -m; export AGENT_KEY_PATH=\$AGENT_HOME/api_keys $*; "'script -qfec "$1" "$2" > /dev/null 2>&1 &' \
+    -- run_case "$APP" "$LOG"
 
 START_EPOCH=$(date +%s.%N)
 START_TS=$(now)
 for _ in $(seq 1 40); do
-    grep -qE 'Agent READY|Boot Failed' "$OUT_DIR/$NAME.app.log" 2>/dev/null && break
+    grep -qE 'Agent READY|Boot Failed' "$LOG" 2>/dev/null && break
     sleep 0.25
 done
-if ! grep -q 'Agent READY' "$OUT_DIR/$NAME.app.log" 2>/dev/null; then
-    echo "[ERROR] 부팅 실패 — $OUT_DIR/$NAME.app.log" >&2
-    tail -n 20 "$OUT_DIR/$NAME.app.log" >&2
+if ! grep -q 'Agent READY' "$LOG" 2>/dev/null; then
+    echo "[ERROR] 부팅 실패 — $LOG" >&2
+    tail -n 20 "$LOG" >&2
+    "$HERE/stop_leak.sh" >/dev/null 2>&1   # 떠 있는 채 남으면 다음 실험의 포트를 막는다
     exit 1
 fi
 echo "[$START_TS] START $NAME $* (interval ${INTERVAL}s, max ${MAX_SEC}s)"
@@ -71,14 +89,12 @@ while :; do
         RESULT=DIED
         END_TS=$(now)
         # 죽은 뒤 한 번 더 관제 → monitor.sh 의 Health Check 가 'ERROR: … not running' 을 남긴다
-        su - agent-admin -c "APP_PROC=agent-app-leak MONITOR_LOG='$OUT_DIR/$NAME.monitor.log' \
-            AGENT_LOG_DIR='$OUT_DIR' '$MONITOR'" > /dev/null 2>&1
+        run_monitor
         break
     fi
     [ "$elapsed" -ge "$MAX_SEC" ] && break
     t0=$(date +%s.%N)
-    su - agent-admin -c "APP_PROC=agent-app-leak MONITOR_LOG='$OUT_DIR/$NAME.monitor.log' \
-        AGENT_LOG_DIR='$OUT_DIR' '$MONITOR'" > /dev/null 2>&1
+    run_monitor
     pid=$(leak_pids | tail -n 1)
     if [ -n "$pid" ]; then
         printf '[%s] %s\n' "$(now)" \
@@ -90,12 +106,12 @@ while :; do
     sleep "$rest"
 done
 
-# 가상 터미널 출력은 줄 끝이 CRLF → 읽기 좋게 LF 로
-sed -i 's/\r$//' "$OUT_DIR/$NAME.app.log"
-
 # 앱 화면 출력의 첫 시각 ~ 마지막 시각 = 앱이 실제로 일한 시간(감시 주기와 무관하게 정확)
-first=$(grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}' "$OUT_DIR/$NAME.app.log" | head -n 1)
-last=$(grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}' "$OUT_DIR/$NAME.app.log" | tail -n 1)
+# (가상 터미널 출력은 줄 끝이 CRLF. 파일은 그대로 두고 읽을 때만 \r 을 뗀다 —
+#  KEEP=1 로 앱이 아직 쓰는 중일 수 있어, sed -i 로 바꾸면 앱이 지워진 옛 파일에 계속 쓴다)
+stamps=$(tr -d '\r' < "$LOG" | grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}')
+first=$(head -n 1 <<< "$stamps")
+last=$(tail -n 1 <<< "$stamps")
 app_span=$(( $(date -d "$last" +%s) - $(date -d "$first" +%s) ))
 wall=$(awk -v s="$START_EPOCH" -v n="$(date +%s.%N)" 'BEGIN { printf "%d", n - s }')
 
