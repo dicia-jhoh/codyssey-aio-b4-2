@@ -45,13 +45,26 @@ class Base(unittest.TestCase):
         write_exec(self.fakebin / "sudo", '#!/bin/sh\n[ "$1" = "-n" ] && shift\nexec "$@"\n')
         write_exec(self.fakebin / "ufw", "#!/bin/sh\necho 'Status: active'\n")
 
-    def spawn(self, name: str, tool: str, *args: str) -> subprocess.Popen:
+    def spawn_app(self, name: str, busy: bool) -> subprocess.Popen:
+        """이름이 name 인 가짜 앱 — 포트 하나를 LISTEN 하고(self.port), busy 면 CPU 를 계속 쓴다.
+
+        python3 에 이름만 다른 심볼릭 링크를 걸어 실행하면 프로세스 이름(comm)이 그 링크 이름이 된다.
+        """
         exe = self.tmp / name
-        shutil.copy(shutil.which(tool) or f"/usr/bin/{tool}", exe)
-        proc = subprocess.Popen([str(exe), *args], stdout=subprocess.DEVNULL)
+        exe.symlink_to(shutil.which("python3") or "/usr/bin/python3")
+        work = "while True: pass" if busy else "time.sleep(60)"
+        code = (
+            "import socket,time\n"
+            "s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(1)\n"
+            f"print(s.getsockname()[1], flush=True)\n{work}\n"
+        )
+        proc = subprocess.Popen([str(exe), "-c", code], stdout=subprocess.PIPE, text=True)
+        assert proc.stdout is not None
+        self.addCleanup(proc.stdout.close)
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
-        time.sleep(0.3)
+        self.port = int(proc.stdout.readline())
+        time.sleep(0.2)
         return proc
 
     def open_port(self) -> int:
@@ -103,9 +116,8 @@ class TestSyntax(unittest.TestCase):
 
 class TestMonitorProcess(Base):
     def test_busy_process_shows_high_p_cpu(self) -> None:
-        app = self.spawn("agent-busy", "yes")
-        port = str(self.open_port())
-        r = self.run_sh(MONITOR, APP_PROC="agent-busy", AGENT_PORT=port)
+        app = self.spawn_app("agent-busy", busy=True)
+        r = self.run_sh(MONITOR, APP_PROC="agent-busy", AGENT_PORT=str(self.port))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(f"[PROCESS MONITORING] agent-busy (PID {app.pid})", r.stdout)
         line = (self.tmp / "log" / "monitor.log").read_text().splitlines()[0]
@@ -114,14 +126,13 @@ class TestMonitorProcess(Base):
         assert m
         self.assertEqual(int(m.group(1)), app.pid)
         self.assertEqual(m.group(2), "agent-busy")
-        self.assertGreater(float(m.group(3)), 50.0)  # yes 는 코어 하나를 거의 다 쓴다
+        self.assertGreater(float(m.group(3)), 50.0)  # 빈 while 루프는 코어 하나를 거의 다 쓴다
         self.assertGreater(float(m.group(4)), 0.0)
         self.assertEqual(m.group(5), "1")
 
     def test_idle_process_shows_low_p_cpu(self) -> None:
-        self.spawn("agent-idle", "sleep", "60")
-        port = str(self.open_port())
-        self.run_sh(MONITOR, APP_PROC="agent-idle", AGENT_PORT=port)
+        self.spawn_app("agent-idle", busy=False)
+        self.run_sh(MONITOR, APP_PROC="agent-idle", AGENT_PORT=str(self.port))
         m = LINE_RE.match((self.tmp / "log" / "monitor.log").read_text().splitlines()[0])
         assert m
         self.assertLess(float(m.group(3)), 5.0)
@@ -132,13 +143,22 @@ class TestMonitorProcess(Base):
         self.assertEqual(r.returncode, 1)
         self.assertIn("ERROR: process 'no-such-app' is not running", (self.tmp / "log" / "monitor.log").read_text())
 
+    def test_paren_in_process_name_is_parsed(self) -> None:
+        # OCR 1회차 반려 근거: /proc/<PID>/stat 의 이름 칸에 ')' 가 있어도 '마지막 ") "' 뒤부터 세면 맞다
+        # (공백까지 든 이름은 ps -C 로 고를 수 없어 관제 대상이 될 수 없다)
+        self.spawn_app("agent)x", busy=True)
+        self.run_sh(MONITOR, APP_PROC="agent)x", AGENT_PORT=str(self.port))
+        line = (self.tmp / "log" / "monitor.log").read_text().splitlines()[0]
+        p_cpu = float(re.search(r"P_CPU:([\d.]+)%", line).group(1))  # type: ignore[union-attr]
+        self.assertGreater(p_cpu, 50.0, line)
+
     def test_default_target_is_leak_app(self) -> None:
         self.assertIn('APP_PROC="${APP_PROC:-agent-app-leak}"', MONITOR.read_text())
 
 
 class TestCpuSampler(Base):
     def test_sampler_sees_busy_and_stops_when_process_ends(self) -> None:
-        app = self.spawn("agent-busy2", "yes")
+        app = self.spawn_app("agent-busy2", busy=True)
         killer = subprocess.Popen(["bash", "-c", f"sleep 1.5; kill {app.pid}"])
         self.addCleanup(killer.wait)
         r = self.run_sh(SAMPLER, "0.2", "agent-busy2", "20", timeout=30)
@@ -147,6 +167,14 @@ class TestCpuSampler(Base):
         self.assertGreaterEqual(len(values), 3)
         self.assertGreater(max(values), 50.0)
         self.assertIn("# end", r.stdout)
+
+    def test_sampler_rejects_bad_step(self) -> None:
+        # OCR 1회차 재현: 간격 0 이면 쉬지 않고 돌아 코어를 태웠다
+        for step in ("0", "-1", "abc"):
+            with self.subTest(step=step):
+                r = self.run_sh(SAMPLER, step, "agent-x", "1")
+                self.assertEqual(r.returncode, 2)
+                self.assertIn("간격은 0.01 이상", r.stderr)
 
     def test_sampler_without_process_fails(self) -> None:
         r = self.run_sh(SAMPLER, "0.1", "no-such-app", "1", timeout=30)
@@ -184,6 +212,14 @@ class TestSummarize(Base):
         self.assertIn("| oom-512 |", rows[3])
         self.assertIn("✅ ALIVE(생존) | 179 | 180 |", rows[3])
 
+    def test_partial_summary_is_unknown_not_alive(self) -> None:
+        # OCR 1회차 재현: result 줄이 없는(끊긴) 요약이 ALIVE 로 표시되던 것
+        f = self.tmp / "partial.summary"
+        f.write_text("name=cut\nenv=X=1\n")
+        r = self.run_sh(SUMMARIZE, str(f))
+        self.assertIn("❓ UNKNOWN(요약 불완전)", r.stdout)
+        self.assertNotIn("ALIVE", r.stdout)
+
     def test_errors(self) -> None:
         self.assertEqual(self.run_sh(SUMMARIZE).returncode, 2)
         self.assertEqual(self.run_sh(SUMMARIZE, str(self.tmp / "none")).returncode, 1)
@@ -195,6 +231,22 @@ class TestRunnerGuards(Base):
         r = self.run_sh(RUN_CASE, "x", "10")
         self.assertEqual(r.returncode, 1)
         self.assertIn("root 로 실행한다", r.stderr)
+
+    def test_run_case_rejects_unsafe_name_and_interval(self) -> None:
+        # OCR 1회차 재현: 이름에 따옴표를 넣으면 agent-admin 셸에서 명령이 실행됐다(컨테이너 실측)
+        for name in ("x';touch /tmp/pwned;'", "../etc", "a b"):
+            with self.subTest(name=name):
+                r = self.run_sh(RUN_CASE, name, "10")
+                self.assertEqual(r.returncode, 2)
+                self.assertIn("이름은 영문·숫자", r.stderr)
+        r = self.run_sh(RUN_CASE, "ok", "10", OUT_DIR="/tmp/a b")
+        self.assertEqual(r.returncode, 2)
+        for interval in ("0", "-3", "x"):
+            with self.subTest(interval=interval):
+                r = self.run_sh(RUN_CASE, "ok", "10", INTERVAL=interval)
+                self.assertEqual(r.returncode, 2)
+        r = self.run_sh(RUN_CASE, "ok", "10", "bad var=1")
+        self.assertEqual(r.returncode, 2)
 
     def test_run_case_requires_args(self) -> None:
         self.assertNotEqual(self.run_sh(RUN_CASE).returncode, 0)
