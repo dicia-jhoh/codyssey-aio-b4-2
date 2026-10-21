@@ -32,8 +32,10 @@ APP=/home/agent-admin/agent-app/agent-app-leak
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "[ERROR] 이름은 영문·숫자·._- 만: $NAME" >&2; exit 2; }
 [[ "$OUT_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$OUT_DIR" != *..* ]] || { echo "[ERROR] OUT_DIR 경로가 안전하지 않다: $OUT_DIR" >&2; exit 2; }
 [[ "$MAX_SEC" =~ ^[0-9]+$ ]] || { echo "[ERROR] 최대 초는 정수: $MAX_SEC" >&2; exit 2; }
-[[ "$INTERVAL" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk -v i="$INTERVAL" 'BEGIN { exit !(i >= 1) }' ||
-    { echo "[ERROR] INTERVAL 은 1 이상의 수(초): $INTERVAL" >&2; exit 2; }
+if ! [[ "$INTERVAL" =~ ^[0-9]+([.][0-9]+)?$ ]] || ! awk -v i="$INTERVAL" 'BEGIN { exit !(i >= 1) }'; then
+    echo "[ERROR] INTERVAL 은 1 이상의 수(초): $INTERVAL" >&2
+    exit 2
+fi
 for kv in "$@"; do
     [[ "$kv" =~ ^[A-Z_]+=[A-Za-z0-9._-]*$ ]] || { echo "[ERROR] 변수=값 형식이 아니다: $kv" >&2; exit 2; }
 done
@@ -54,6 +56,7 @@ leak_pids() { pgrep -u agent-admin -x agent-app-leak; }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 # 경로는 셸 문자열에 끼우지 않고 위치 인자($1 $2 …)로 넘긴다 → 따옴표·특수 문자가 명령이 되지 않는다
 run_monitor() {
+    # shellcheck disable=SC2016  # $1 $2 $3 는 agent-admin 셸이 펼친다(일부러 작은따옴표)
     su - agent-admin -c 'APP_PROC=agent-app-leak MONITOR_LOG="$1" AGENT_LOG_DIR="$2" "$3"' \
         -- run_case "$OUT_DIR/$NAME.monitor.log" "$OUT_DIR" "$MONITOR" > /dev/null 2>&1
 }
@@ -64,6 +67,7 @@ run_monitor() {
 # script(가상 터미널): 출력이 파일이면 파이썬 print 가 버퍼에 갇혀, 강제 종료 직전 문구가 사라진다(실측)
 # set -m: 백그라운드여도 SIGINT 를 무시하도록 물려받지 않게
 # 변수=값 목록은 위에서 [A-Z_]+=[A-Za-z0-9._-]* 만 통과시켰다
+# shellcheck disable=SC2016  # $1 $2 는 agent-admin 셸이 펼친다(일부러 작은따옴표)
 su - agent-admin -c "set -m; export AGENT_KEY_PATH=\$AGENT_HOME/api_keys $*; "'script -qfec "$1" "$2" > /dev/null 2>&1 &' \
     -- run_case "$APP" "$LOG"
 

@@ -10,8 +10,7 @@ set -uo pipefail
 pids() { pgrep -u agent-admin -x 'agent-app-leak|agent-app'; }
 
 wait_gone() {
-    local i
-    for i in $(seq 1 20); do
+    for _ in $(seq 1 20); do
         [ -z "$(pids)" ] && return 0
         sleep 0.25
     done
