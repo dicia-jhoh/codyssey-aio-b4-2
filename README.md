@@ -239,7 +239,7 @@
    | cpu-before-100-a | `MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false` | 💥 DIED(종료) | 27 | 27 |
    ```
 
-9. **끝.** `exit` 로 컨테이너에서 나온다. 다 쓴 컨테이너는 `docker rm -f b4-lab`, 이미지는 `docker rmi ubuntu:24.04` 로 지운다.
+9. **끝.** `exit` 로 컨테이너에서 나온다. 다 쓴 컨테이너는 `docker rm -f b4-lab`, 이미지는 `docker rmi ubuntu:24.04` 로 지운다(이 실습의 실제 정리 기록: [`logs/99-cleanup.log`](logs/99-cleanup.log) — 다른 컨테이너는 그대로).
 
 ---
 
