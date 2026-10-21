@@ -1,4 +1,4 @@
-# 2026-10-21 22:49:52 KST · container=b4-ubuntu (Ubuntu 24.04)
+# 2026-10-21 23:02:32 KST · container=b4-ubuntu (Ubuntu 24.04)
 
 root@b4-lab:~# su agent-dev -s /bin/bash -c 'cd /opt/b4-2 && python3 -m unittest discover -s tests -v 2>&1' | tail -26
 test_sampler_rejects_bad_step (test_b42.TestCpuSampler.test_sampler_rejects_bad_step) ... ok
@@ -21,7 +21,7 @@ test_observation_scripts_are_bash_only (test_b42.TestSyntax.test_observation_scr
 test_shellcheck_clean (test_b42.TestSyntax.test_shellcheck_clean) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 34.498s
+Ran 18 tests in 34.505s
 
 OK
 (exit 0)

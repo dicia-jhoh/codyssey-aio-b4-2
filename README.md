@@ -86,6 +86,7 @@
    ```text
    b4-lab
    ```
+   🆘 `No such container: b4-lab` → B4-1 컨테이너를 지웠다. B4-1 따라 하기 1~5단계를 다시 한다. 두 번째로 복사해도 `/opt/b4-2` 안에 폴더가 겹쳐 생기지 않고 파일이 덮어써진다(실측).
 
 3. **컨테이너 안으로 들어가 방화벽을 다시 켜고 B4-2 준비 스크립트를 돌린다.**
    컨테이너에는 systemd 가 없어서, 껐다 켜면 방화벽이 저절로 다시 켜지지 않는다(실측 — [`logs/00-firewall-restore.log`](logs/00-firewall-restore.log)).
@@ -172,7 +173,7 @@
    bash run_case.sh cpu-before-100-a 120 MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
    bash run_case.sh cpu-after-50 150 MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
    ```
-   👀 앞의 것은 30초 안팎에 `result=DIED`, 뒤의 것은 `result=ALIVE` 다. 앞의 것이 왜 죽었는지는 앱 출력 끝에 있다.
+   👀 앞의 것은 30~50초 사이에 `result=DIED`(부하가 오르는 폭이 실행마다 조금씩 달라 재실행 때는 49초였다), 뒤의 것은 `result=ALIVE` 다. 앞의 것이 왜 죽었는지는 앱 출력 끝에 있다.
    ```bash
    # 6-3) 죽기 직전 3줄
    tr -d '\r' < /var/log/agent-app/b4-2/cpu-before-100-a.app.log | grep -E 'Load|Violated|WATCHDOG' | tail -n 3
@@ -432,4 +433,4 @@ python3 -m unittest discover -s tests -v
 | 생존 시간 | 앱 출력의 첫 시각 ~ 마지막 시각(감시 주기와 무관). 살아 있으면 관측 끝까지 |
 | 바이너리 역공학 금지 | 실행·관찰(ps·top·pstree·/proc·kill)만. `strace`·`gdb`·디컴파일러는 쓰지 않았다(시험이 스크립트 안의 이런 이름을 막는다) |
 | 실제 GitHub Issue 등록 | 이 저장소는 아직 push 전이라 ⏳ — push 할 때 `issues/*.md` 를 각각 Issue 로 등록한다 |
-| 컨테이너 재기동 | B4-1 끝에서 `docker stop` → 여기서 `docker start`. systemd 가 없어 UFW 가 꺼진 채 올라와 다시 켰다 |
+| 컨테이너 재기동 | B4-1 끝에서 `docker stop` → 여기서 `docker start`. systemd 가 없어 UFW 가 꺼진 채 올라와 다시 켰다. `logs/00-env-check.log` 의 `uptime` 은 컨테이너가 아니라 **호스트 커널**의 가동 시간이다(컨테이너는 커널을 함께 쓴다) |

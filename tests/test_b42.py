@@ -239,7 +239,12 @@ class TestRunnerGuards(Base):
                 r = self.run_sh(RUN_CASE, name, "10")
                 self.assertEqual(r.returncode, 2)
                 self.assertIn("이름은 영문·숫자", r.stderr)
-        r = self.run_sh(RUN_CASE, "ok", "10", OUT_DIR="/tmp/a b")
+        # OCR 2회차 재현: `/.`·`//` 는 / 로 풀려 root 가 / 를 chown 할 뻔했다 → 정해 둔 폴더 아래 정규화 경로만
+        for out in ("/tmp/a b", "/.", "//", "/tmp/x", "/var/log/agent-app", "/var/log/agent-app/../x"):
+            with self.subTest(out=out):
+                r = self.run_sh(RUN_CASE, "ok", "10", OUT_DIR=out)
+                self.assertEqual(r.returncode, 2, r.stderr)
+        r = self.run_sh(RUN_CASE, "ok", "0")  # 최대 0초는 관측 없이 ALIVE 로 끝나므로 거부
         self.assertEqual(r.returncode, 2)
         for interval in ("0", "-3", "x"):
             with self.subTest(interval=interval):
