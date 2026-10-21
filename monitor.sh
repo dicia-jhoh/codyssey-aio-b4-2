@@ -73,17 +73,18 @@ port_owner_pids() {
     ss -ltnpH "sport = :$AGENT_PORT" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u
 }
 
-# 포트 주인이 보이는데 관제 대상 앱(같은 이름의 프로세스)이 하나도 없으면 → 다른 프로그램이 포트를 쥔 것
+# 포트 주인이 보이는데 그중 관제 대상 앱(같은 이름의 프로세스)이 아닌 것이 있으면 → 다른 프로그램이 포트를 쥔 것
 port_owned_by_other() {
     local owners app o
     owners=$(port_owner_pids)
     [ -z "$owners" ] && return 1          # 주인을 볼 수 없으면 LISTEN 만으로 판단
     app=" $(ps -C "$APP_PROC" -o pid= 2>/dev/null | tr -s ' \n' ' ') "
+    # 주인이 여럿(SO_REUSEPORT 등)이면 전부 앱이어야 한다 — 하나라도 남이면 그 PID 를 보고
+    OTHER_OWNERS=""
     for o in $owners; do
-        [[ "$app" == *" $o "* ]] && return 1
+        [[ "$app" == *" $o "* ]] || OTHER_OWNERS+="$o "
     done
-    OTHER_OWNERS=$(tr '\n' ' ' <<< "$owners")
-    return 0
+    [ -n "$OTHER_OWNERS" ]
 }
 
 # -------------------------------------------------------------- Security Check
